@@ -1,0 +1,15 @@
+{
+    "name": "Between Lines",
+    "image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
+    "remoteUser": "node",
+    "forwardPorts": [
+        3000
+    ],
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "bradlc.vscode-tailwindcss"
+            ]
+        }
+    }
+}
