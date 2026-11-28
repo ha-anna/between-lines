@@ -19,21 +19,103 @@ const sampleRows = [
     "Only after doing something.", "", "", "Korean Grammar Notebook", ""],
 ];
 
+export class LibraryLoadError extends Error {}
+
+function requestIssue(error: unknown) {
+  const response = error && typeof error === "object" && "response" in error ? error.response : null;
+  const status = response && typeof response === "object" && "status" in response ? response.status : null;
+  switch (status) {
+    case 401: return "Google rejected the service account credentials.";
+    case 403: return "Check that the file is shared with the service account as a Viewer and that the Sheets API is enabled.";
+    case 404: return "Check the spreadsheet ID and that the file is shared with the service account.";
+    case 400: return "Check the spreadsheet ID and the tab the app reads.";
+    case 429: return "Google Sheets is rate-limiting requests. Try refreshing in a moment.";
+    default: return "Google Sheets could not be reached. Try refreshing in a moment.";
+  }
+}
+
 export async function loadLibrary(): Promise<Library> {
-  const id = process.env.GOOGLE_SHEETS_SPREADSHEET_ID?.trim();
+  const ids = [...new Set(
+    (process.env.GOOGLE_SHEETS_SPREADSHEET_IDS ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean),
+  )];
+
+  const legacyId = process.env.GOOGLE_SHEETS_SPREADSHEET_ID?.trim();
   const email = process.env.GOOGLE_SHEETS_CLIENT_EMAIL?.trim();
   const key = process.env.GOOGLE_SHEETS_PRIVATE_KEY?.trim();
 
-  if (!id && !email && !key) return parseSheet(sampleRows.map((row) => [...row]), "sample");
-  if (!id || !email || !key) throw new Error("Google Sheets configuration is incomplete.");
+  const sources = ids.length
+    ? ids.map((id) => ({ id, range: "A:Z" }))
+    : legacyId
+      ? [{ id: legacyId, range: "Cards!A:Z" }]
+      : [];
+
+  if (!sources.length && !email && !key) {
+    return parseSheet(sampleRows.map((row) => [...row]), "sample");
+  }
+  if (!sources.length || !email || !key) {
+    throw new LibraryLoadError("Check the spreadsheet IDs, service account email, and private key in the server environment.");
+  }
 
   const client = new JWT({
     email,
     key: key.replace(/\\n/g, "\n"),
     scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
   });
-  const resource = encodeURIComponent(id) + "/values/" + encodeURIComponent("Cards!A:Z");
-  const url = "https://sheets.googleapis.com/v4/spreadsheets/" + resource;
-  const { data } = await client.request<{ values?: unknown[][] }>({ url, timeout: 10_000 });
-  return parseSheet(data.values ?? [], "sheet");
+
+  const results = await Promise.allSettled(
+    sources.map(async ({ id, range }) => {
+      const url =
+        `https://sheets.googleapis.com/v4/spreadsheets/` +
+        `${encodeURIComponent(id)}/values/${encodeURIComponent(range)}`;
+      const { data } = await client.request<{ values?: unknown[][] }>({
+        url,
+        timeout: 10_000,
+      }).catch((error: unknown) => {
+        throw new LibraryLoadError(requestIssue(error));
+      });
+
+      try {
+        return parseSheet(data.values ?? [], "sheet");
+      } catch {
+        throw new LibraryLoadError("The flashcard tab needs headers for sentence, expression, explanation, and book_title (or book).");
+      }
+    }),
+  );
+
+  const libraries: Library[] = [];
+  const issues: string[] = [];
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") {
+      libraries.push(result.value);
+    } else {
+      const detail = result.reason instanceof LibraryLoadError ? result.reason.message : "The spreadsheet could not be read.";
+      issues.push(`Spreadsheet ${index + 1}: ${detail}`);
+    }
+  });
+  if (!libraries.length) throw new LibraryLoadError(issues.join(" "));
+
+  const books = new Map<string, Library["books"][number]>();
+  const seenCards = new Set<string>();
+
+  for (const library of libraries) {
+    for (const book of library.books) {
+      const existing = books.get(book.id) ?? { ...book, cards: [] };
+      for (const card of book.cards) {
+        if (seenCards.has(card.id)) continue;
+        seenCards.add(card.id);
+        existing.cards.push(card);
+      }
+      books.set(book.id, existing);
+    }
+  }
+
+  return {
+    books: [...books.values()],
+    columns: libraries[0]?.columns ?? [...columns],
+    source: "sheet",
+    ...(issues.length ? { issues } : {}),
+  };
 }

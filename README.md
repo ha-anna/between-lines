@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Between the Lines
 
-## Getting Started
+Between the Lines is a reading companion for Korean learners. Review unfamiliar expressions in the sentences where you found them, organize cards by book, and load your own collection from Google Sheets.
 
-First, run the development server:
+## Run locally
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. Install Node.js 24 or open the repository in its dev container.
+2. Install dependencies and create your local environment file.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+   ```sh
+   npm ci
+   cp .env.example .env.local
+   ```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+3. Generate a session secret and paste it into `.env.local` as `APP_SESSION_SECRET`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+   ```sh
+   openssl rand -hex 32
+   ```
 
-## Learn More
+4. Generate a password hash. Enter a local app password when prompted and paste the resulting hash into `.env.local` as `APP_PASSWORD_HASH_B64`.
 
-To learn more about Next.js, take a look at the following resources:
+   ```sh
+   node -e 'const rl = require("node:readline").createInterface({ input: process.stdin, output: process.stdout }); rl.question("Local app password (visible as you type): ", (password) => { rl.close(); if (!password || Buffer.byteLength(password) > 72) { console.error("Use a password between 1 and 72 bytes."); process.exitCode = 1; return; } console.log(Buffer.from(require("bcryptjs").hashSync(password, 12)).toString("base64")); });'
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+5. Run `npm run dev`, open [localhost:3000](http://localhost:3000), and sign in with your local password. Leave the three Google Sheets variables empty to use the built-in sample cards.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Connect a Google Sheet
 
-## Deploy on Vercel
+Create a tab named `Cards` with `sentence`, `expression`, `explanation`, and `book_title` in the header row. You can also use `book` in place of `book_title`. Put square brackets around the expression as it appears in the sentence to highlight it during review.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Enable the Google Sheets API in your service account's project, share the spreadsheet with the service account as a Viewer, and set these values in `.env.local`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Variable | Value |
+| --- | --- |
+| `GOOGLE_SHEETS_SPREADSHEET_ID` | ID from the spreadsheet URL |
+| `GOOGLE_SHEETS_CLIENT_EMAIL` | Service account email |
+| `GOOGLE_SHEETS_PRIVATE_KEY` | Service account private key, quoted with line breaks written as `\n` |
+
+## Checks
+
+Run `npm run lint` and `npm run build` before opening a pull request. GitHub Actions runs both without Google Sheets credentials.

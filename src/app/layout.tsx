@@ -6,6 +6,7 @@ import "@fontsource/gowun-batang/400.css";
 import "@fontsource/gowun-batang/700.css";
 import "./between-the-lines.css";
 import ClientSetup from "./btl-client-setup";
+import "@fontsource-variable/literata/wght-italic.css";
 
 export const metadata: Metadata = {
   title: "Between the Lines",
@@ -16,7 +17,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Between the Lines" },
 };
 
-export const viewport: Viewport = { themeColor: "#f8f2eb", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#f8f7fb", viewportFit: "cover" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return <html lang="en"><body><ClientSetup />{children}</body></html>;

@@ -40,6 +40,7 @@ export type Library = {
   books: Book[];
   columns: (Column | null)[];
   source: "sample" | "sheet";
+  issues?: string[];
 };
 
 const knownColumns = new Set<string>([...columns, ...extraColumns]);

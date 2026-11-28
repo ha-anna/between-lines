@@ -1,5 +1,5 @@
 import { hasSession } from "@/lib/session";
-import { loadLibrary } from "@/lib/btl-library";
+import { LibraryLoadError, loadLibrary } from "@/lib/btl-library";
 
 const headers = { "Cache-Control": "private, no-store" };
 
@@ -10,8 +10,8 @@ export async function GET() {
   try {
     return Response.json(await loadLibrary(), { headers });
   } catch (error) {
-    // Provider errors may contain request URLs. Keep them out of responses and logs.
-    console.error("Between the Lines could not load cards.", error instanceof Error ? error.name : "");
-    return Response.json({ error: "Couldn’t load cards." }, { status: 502, headers });
+    const message = error instanceof LibraryLoadError ? error.message : "Couldn’t load cards.";
+    console.error("Between the Lines could not load cards.", message);
+    return Response.json({ error: message }, { status: 502, headers });
   }
 }

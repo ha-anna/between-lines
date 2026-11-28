@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { columns, coverMood, type Book, type Card, type Library } from "@/lib/btl-cards";
 import { signOut } from "./login/actions";
 import Reading from "./btl-reading";
+import Flashcard from "./btl-flashcard";
 import Scan from "./btl-scan";
-import { defaults, preferencesEvent, readLocal, readPreferences, writeLocal, type Preferences } from "./btl-preferences";
+import { defaults, readLocal, readPreferences, writeLocal, type Preferences } from "./btl-preferences";
 
 type Screen = "books" | "book" | "card" | "review" | "summary" | "scan" | "settings" | "install";
 type Run = { ids: string[]; index: number; again: string[] };
@@ -23,9 +24,9 @@ function readProgress(): Progress {
   const books: Progress["books"] = {};
   for (const [id, run] of Object.entries(saved.books ?? {})) {
     if (!/^[a-f0-9]{24}$/.test(id) || !run ||
-        !Array.isArray(run.ids) || !run.ids.every((card) => typeof card === "string") ||
-        !Array.isArray(run.again) || !run.again.every((card) => typeof card === "string") ||
-        !Number.isInteger(run.index) || run.index < 0 || run.index >= run.ids.length) continue;
+      !Array.isArray(run.ids) || !run.ids.every((card) => typeof card === "string") ||
+      !Array.isArray(run.again) || !run.again.every((card) => typeof card === "string") ||
+      !Number.isInteger(run.index) || run.index < 0 || run.index >= run.ids.length) continue;
     books[id] = run;
   }
   return { lastBookId: typeof saved.lastBookId === "string" ? saved.lastBookId : "", books };
@@ -38,13 +39,13 @@ function pageLabel(card: Card) {
 export default function BetweenTheLines() {
   const [library, setLibrary] = useState<Library | null>(null);
   const [load, setLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [loadError, setLoadError] = useState("");
   const [screen, setScreen] = useState<Screen>("books");
   const [bookId, setBookId] = useState("");
   const [cardId, setCardId] = useState("");
   const [preferences, setPreferences] = useState(defaults);
   const [progress, setProgress] = useState(emptyProgress);
   const [summary, setSummary] = useState<Run | null>(null);
-  const [revealed, setRevealed] = useState(false);
   const [scanTabs, setScanTabs] = useState(true);
   const request = useRef<AbortController | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -61,14 +62,24 @@ export default function BetweenTheLines() {
         window.location.replace("/login");
         return;
       }
-      if (!response.ok) throw new Error("Cards request failed.");
+      if (!response.ok) {
+        const problem = await response.json().catch(() => null) as { error?: unknown } | null;
+        if (!controller.signal.aborted) {
+          setLoadError(typeof problem?.error === "string" ? problem.error : "Couldn’t load cards.");
+          setLoad("error");
+        }
+        return;
+      }
       const result: Library = await response.json();
       if (!controller.signal.aborted) {
         setLibrary(result);
         setLoad("ready");
       }
     } catch {
-      if (!controller.signal.aborted) setLoad("error");
+      if (!controller.signal.aborted) {
+        setLoadError("Couldn’t load cards. Check that the app server is running and try again.");
+        setLoad("error");
+      }
     }
   }, []);
 
@@ -96,7 +107,7 @@ export default function BetweenTheLines() {
   const view = invalidView ? "books" : screen;
 
   useEffect(() => {
-    main.current?.focus({ preventScroll: true });
+    if (view !== "review") main.current?.focus({ preventScroll: true });
   }, [view]);
 
   function go(next: Screen) {
@@ -117,7 +128,6 @@ export default function BetweenTheLines() {
   function changePreferences(next: Preferences) {
     setPreferences(next);
     writeLocal("btl-prefs", next);
-    window.dispatchEvent(new CustomEvent(preferencesEvent, { detail: next.appearance }));
   }
 
   function showBook(next: Book) {
@@ -150,15 +160,13 @@ export default function BetweenTheLines() {
     }
     if (!session.ids.length) return;
     setBookId(next.id);
-    setRevealed(false);
     remember(next.id, session);
     go("review");
   }
 
   function rate(again: boolean) {
-    if (!book || !run || !current || !revealed) return;
+    if (!book || !run || !current) return;
     const nextRun = { ...run, index: run.index + 1, again: again ? [...run.again, current.id] : run.again };
-    setRevealed(false);
     if (nextRun.index === nextRun.ids.length) {
       setSummary(nextRun);
       remember(book.id, null);
@@ -179,7 +187,7 @@ export default function BetweenTheLines() {
     <div id="app">
       {view !== "review" && <header className="top">
         <button className="wordmark" onClick={() => go("books")}>
-          <span className="mark" aria-hidden="true" />Between the Lines
+          <span>Between the <em>Lines</em></span>
         </button>
       </header>}
 
@@ -187,26 +195,32 @@ export default function BetweenTheLines() {
         {view === "books" && <>
           <div className="headline">
             <h1>Books</h1>
-            <button className="quiet" disabled={load === "loading"} onClick={() => void refresh()}>
+            <button type="button" className="books-refresh" disabled={load === "loading"} onClick={() => void refresh()}>
+              <span aria-hidden="true">↻</span>
               {load === "loading" ? "Refreshing…" : "Refresh cards"}
             </button>
           </div>
 
           {load === "loading" && !library && <p className="state-box" role="status">Loading cards…</p>}
           {load === "error" && <div className="notice" role="status">
-            <p>{featured ? "Couldn’t refresh. Showing the last loaded cards." : "Couldn’t load cards."}</p>
+            <p>{loadError}{featured && " Showing the last loaded cards."}</p>
             <button className="quiet" onClick={() => void refresh()}>Retry</button>
           </div>}
+          {load === "ready" && !!library?.issues?.length && <div className="notice" role="status">
+            <p>{library.issues.join(" ")}</p>
+          </div>}
           {load === "ready" && !featured && <section className="state-box">
-            <h2>No cards yet</h2><p>Add a card to your Cards tab, then refresh here.</p>
+            <h2>No cards yet</h2><p>Add a card to your flashcard spreadsheet, then refresh here.</p>
           </section>}
 
           {featured && <>
             <section className="feature cover-surface" data-mood={coverMood(featured)} aria-label="Featured book">
               <div>
-                {pendingIds(featured, progress.books[featured.id]).length > 0 && <p className="eyebrow">In progress</p>}
+                {pendingIds(featured, progress.books[featured.id]).length > 0 && <p className="eyebrow feature-progress">In progress</p>}
                 <h2><button className="feature-title" onClick={() => showBook(featured)}>{featured.title}</button></h2>
-                <p className="meta">{count(featured.cards.length)}</p>
+                <p className="meta">
+                  {[featured.author, count(featured.cards.length)].filter(Boolean).join(" · ")}
+                </p>
               </div>
               <div className="feature-bottom">
                 <button className="btn" onClick={() => start(featured)}>
@@ -219,7 +233,13 @@ export default function BetweenTheLines() {
               <h2 className="sr-only">More books</h2>
               <div className="book-grid">{otherBooks.map((item) => (
                 <button className="book-tile cover-surface" data-mood={coverMood(item)} key={item.id} onClick={() => showBook(item)}>
-                  <strong>{item.title}</strong><span className="meta">{count(item.cards.length)}</span>
+                  <span className="book-tile-swatch cover-surface" aria-hidden="true" />
+                  <span className="book-tile-copy">
+                    <strong>{item.title}</strong>
+                    <span className="meta">
+                      {[item.author, count(item.cards.length)].filter(Boolean).join(" · ")}
+                    </span>
+                  </span>
                 </button>
               ))}</div>
             </section>}
@@ -248,28 +268,31 @@ export default function BetweenTheLines() {
           ))}</section>
         </>}
 
-        {view === "card" && book && card && <>
-          {back("Back to book", "book")}
-          <h1 className="book-title">{book.title}</h1>
-          {pageLabel(card) && <p className="meta card-source">{pageLabel(card)}</p>}
-          <Reading card={card} mood={coverMood(book)} open />
-        </>}
+        {view === "card" && book && card && (
+          <article className="card-detail">
+            <header className="card-detail-header">
+              {back("Back to book", "book")}
+              <div className="card-detail-context">
+                <h1 className="card-detail-book-title">{book.title}</h1>
+                {pageLabel(card) && <p className="meta card-detail-source">{pageLabel(card)}</p>}
+              </div>
+            </header>
+            <Reading card={card} mood={coverMood(book)} open />
+          </article>
+        )}
 
         {view === "review" && book && run && current && <>
           <div className="review-head">
-            <h1 className="book-title" aria-label={book.title}>
-              <button className="review-title" aria-label="Exit review" title="Back to book" onClick={() => go("book")}>{book.title}</button>
-            </h1>
+            <button className="review-exit" aria-label="Exit review" title="Back to book" onClick={() => go("book")}>
+              <span aria-hidden="true">←</span>
+            </button>
+            <div className="review-book">
+              <h1 className="review-book-title" title={book.title}>{book.title}</h1>
+              {pageLabel(current) && <p className="review-book-meta">{pageLabel(current)}</p>}
+            </div>
             <p className="progress-label" aria-label={"Card " + (run.index + 1) + " of " + run.ids.length}>{run.index + 1} / {run.ids.length}</p>
           </div>
-          <Reading key={current.id} card={current} mood={coverMood(book)} open={revealed} mask />
-          {pageLabel(current) && <p className="meta review-source">{pageLabel(current)}</p>}
-          <div className={"actions" + (revealed ? " split" : "")}>
-            {revealed ? <>
-              <button className="btn" onClick={() => rate(true)}>Again</button>
-              <button className="btn primary" onClick={() => rate(false)}>Got it</button>
-            </> : <button className="btn primary" onClick={() => setRevealed(true)}>Reveal answer</button>}
-          </div>
+          <Flashcard key={current.id} card={current} onRate={rate} />
         </>}
 
         {view === "summary" && book && summary && <>
@@ -299,11 +322,6 @@ export default function BetweenTheLines() {
             <label className="setting-row">Card order
               <select value={preferences.order} onChange={(e) => changePreferences({ ...preferences, order: e.target.value === "shuffle" ? "shuffle" : "sheet" })}>
                 <option value="sheet">Spreadsheet order</option><option value="shuffle">Shuffle</option>
-              </select>
-            </label>
-            <label className="setting-row">Appearance
-              <select value={preferences.appearance} onChange={(e) => changePreferences({ ...preferences, appearance: e.target.value as Preferences["appearance"] })}>
-                <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
               </select>
             </label>
             <button className="setting-row" onClick={() => go("install")}>Install on your phone <span aria-hidden="true">→</span></button>

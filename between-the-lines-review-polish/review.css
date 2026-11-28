@@ -1,0 +1,130 @@
+/* Between the Lines review polish */
+.review:not(.results) {
+  padding: max(24px, env(safe-area-inset-top))
+    clamp(20px, 6.4vw, 34px)
+    max(26px, env(safe-area-inset-bottom));
+}
+
+.review:not(.results) .review-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: center;
+}
+
+.review-exit {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  font: 500 21px/1 var(--sans);
+}
+
+.review-exit:hover {
+  background: var(--soft);
+}
+
+.review-book {
+  min-width: 0;
+}
+
+.review-head .review-book-title {
+  margin: 0;
+  overflow: hidden;
+  font: 650 15px/1.36 "Instrument Sans Variable", "Apple SD Gothic Neo", "Noto Sans CJK KR", system-ui, sans-serif;
+  letter-spacing: -.015em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-book-meta {
+  overflow: hidden;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review:not(.results) .progress-label {
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.review:not(.results) .reading-area {
+  margin-top: clamp(56px, 12svh, 104px);
+}
+
+.review:not(.results) .reading-area::before {
+  display: none;
+}
+
+.review:not(.results) .prompt {
+  margin-bottom: clamp(26px, 4.8svh, 43px);
+  font-size: clamp(25px, 7.35vw, 31px);
+  line-height: 1.64;
+  letter-spacing: -.035em;
+}
+
+.review:not(.results) .prompt:lang(ko) {
+  font-weight: 400;
+}
+
+.review:not(.results) .blank {
+  vertical-align: -.035em;
+  height: .78em;
+  border: 0;
+  background: color-mix(in srgb, var(--read-mark) 76%, var(--paper));
+}
+
+.review:not(.results) mark {
+  background: color-mix(in srgb, var(--read-mark) 85%, var(--paper));
+  box-shadow: 0 .25em .9em color-mix(in srgb, var(--read-mark) 55%, transparent);
+}
+
+.review:not(.results) .opening {
+  inline-size: 100%;
+  margin-inline: auto;
+  border-color: color-mix(in srgb, var(--muted) 65%, var(--paper));
+  transition: grid-template-rows .27s cubic-bezier(.2, .76, .28, 1), inline-size .27s ease;
+}
+
+.review:not(.results) .opening[data-open=false] {
+  inline-size: 44px;
+  border-color: color-mix(in srgb, var(--muted) 60%, var(--paper));
+}
+
+.review:not(.results) .answer {
+  padding-block: 22px 25px;
+}
+
+.review:not(.results) .answer h2 {
+  font-size: clamp(25px, 7vw, 32px);
+  font-weight: 400;
+}
+
+.review:not(.results) .answer p {
+  max-width: 38ch;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+.review:not(.results) .actions .btn {
+  font-size: 16px;
+}
+
+@media (max-height: 650px) {
+  .review:not(.results) .reading-area { margin-top: 44px }
+  .review:not(.results) .prompt { margin-bottom: 25px }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .review:not(.results) .opening { transition: none }
+}

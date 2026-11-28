@@ -14,6 +14,8 @@ type Props = {
 export default function Reading({ card, mood, open, mask, reveal }: Props) {
   const meaningId = useId();
   const phrase = splitTarget(card.sentence, card.target);
+  const targetLength = phrase ? Array.from(phrase.target).length : 0;
+  const blankWidth = Math.min(4.25, Math.max(1.55, targetLength * 0.88 + 0.3));
   const answer = useRef<HTMLDivElement>(null);
   const wasOpen = useRef(open);
 
@@ -29,7 +31,10 @@ export default function Reading({ card, mood, open, mask, reveal }: Props) {
           <>
             {phrase.before}
             {mask && !open ? (
-              <><span className="blank" aria-hidden="true" /><span className="sr-only"> blank </span></>
+              <>
+                <span className="blank" aria-hidden="true" style={{ width: blankWidth + "em" }} />
+                <span className="sr-only"> blank </span>
+              </>
             ) : reveal && !open ? (
               <button type="button" className="phrase-button" onClick={reveal} aria-controls={meaningId} aria-expanded={false}>
                 {phrase.target}
